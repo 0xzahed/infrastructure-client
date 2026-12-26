@@ -44,7 +44,11 @@ before(async () => {
 
 after(() => {
   server?.kill();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Chrome may still be closing. The folder is in the temporary directory.
+  }
 });
 
 test("every script and style file loads", async () => {
@@ -60,7 +64,17 @@ test("every script and style file loads", async () => {
 test("the home page shows its content", async () => {
   const { stdout } = await run(
     chrome,
-    ["--headless=new", "--no-sandbox", "--disable-gpu", `--user-data-dir=${profile}`, "--virtual-time-budget=8000", "--dump-dom", url],
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-gpu",
+      `--user-data-dir=${profile}`,
+      // No outside servers, so a slow one cannot hold up the test.
+      "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+      "--virtual-time-budget=8000",
+      "--dump-dom",
+      url,
+    ],
     { maxBuffer: 50 * 1024 * 1024, timeout: 60_000 },
   );
   const text = stdout
